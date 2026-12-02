@@ -2,7 +2,6 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://oraylis.de/datam8/schema/quality.json",
   "title": "Quality",
-  "description": "Declarative SQL or native function quality checks. Solutions configure their target runtime and table bindings.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -12,61 +11,37 @@
     "maxFailureRatePct": {
       "type": "number",
       "minimum": 0,
-      "maximum": 100,
-      "description": "Fail after valid target and metric writes when the distinct error-row percentage strictly exceeds this value. Omit to disable the gate."
+      "maximum": 100
     },
     "checks": {
       "type": "array",
       "items": {
         "$ref": "#/definitions/QualityCheck"
       }
-    },
-    "references": {
-      "type": "object",
-      "propertyNames": {
-        "pattern": "^[A-Za-z][A-Za-z0-9_]*$"
-      },
-      "additionalProperties": {
-        "$ref": "#/definitions/QualityReference"
-      },
-      "description": "Named active model entities, used in monitoring SQL as {references.alias}."
     }
   },
+  "description": "Declarative quality checks. The generation target selects the execution adapter.",
   "definitions": {
-    "QualityReference": {
-      "title": "QualityReference",
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "entityId"
-      ],
-      "properties": {
-        "entityId": {
-          "type": "integer",
-          "minimum": 0
-        }
-      }
-    },
     "QualityCheck": {
       "title": "QualityCheck",
       "type": "object",
       "additionalProperties": false,
       "required": [
         "id",
-        "execution"
+        "execution",
+        "definition"
       ],
-      "dependencies": {
-        "arguments": ["function"],
-        "sql": { "properties": { "execution": { "const": "monitoring" } } },
-        "onEmpty": {
-          "required": ["sql"],
-          "properties": { "execution": { "const": "monitoring" } }
-        }
-      },
       "properties": {
         "id": {
           "type": "string",
           "pattern": "^[A-Za-z][A-Za-z0-9_]*$"
+        },
+        "description": {
+          "type": "string"
+        },
+        "enabled": {
+          "type": "boolean",
+          "default": true
         },
         "execution": {
           "type": "string",
@@ -75,39 +50,155 @@
             "monitoring"
           ]
         },
-        "expression": {
-          "type": "string",
-          "minLength": 1,
-          "pattern": "\\S",
-          "description": "Boolean SQL expression passed unchanged to the target engine. Define NULL handling explicitly, for example COALESCE(Amount >= 0, FALSE)."
-        },
-        "function": {
-          "type": "string",
-          "minLength": 1,
-          "pattern": "\\S",
-          "description": "Native function name passed unchanged to the target engine. Mutually exclusive with expression; function availability is validated by the runtime."
-        },
-        "arguments": {
-          "type": "object",
-          "additionalProperties": true,
-          "description": "Opaque native function arguments, including nested JSON values. Only with function; omitted arguments execute as an empty object."
-        },
         "severity": {
           "type": "string",
           "enum": [
             "error",
-            "warning"
+            "warning",
+            "info"
           ],
-          "description": "Defaults to error when omitted."
+          "default": "error"
         },
-        "description": {
-          "type": "string"
+        "onViolation": {
+          "type": "string",
+          "enum": [
+            "quarantine",
+            "keep",
+            "drop",
+            "fail"
+          ]
         },
-        "sql": {
+        "definition": {
+          "oneOf": [
+            {
+              "$ref": "#/definitions/SqlDefinition"
+            },
+            {
+              "$ref": "#/definitions/NativeDefinition"
+            }
+          ]
+        },
+        "input": {
+          "$ref": "#/definitions/SqlInput"
+        }
+      },
+      "dependencies": {
+        "input": {
+          "properties": {
+            "execution": {
+              "type": "string",
+              "const": "monitoring"
+            }
+          }
+        },
+        "onViolation": {
+          "properties": {
+            "execution": {
+              "type": "string",
+              "const": "enforcement"
+            }
+          }
+        }
+      }
+    },
+    "SqlDefinition": {
+      "title": "SqlDefinition",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "expression"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "sql"
+        },
+        "expression": {
           "type": "string",
           "minLength": 1,
-          "pattern": "\\S",
-          "description": "Monitoring-only query returning exactly one row with checked_rows and measured_value. Uses {target} and declared {references.alias} relations."
+          "pattern": "\\S"
+        },
+        "dialect": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        }
+      }
+    },
+    "NativeDefinition": {
+      "title": "NativeDefinition",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "format",
+        "value"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "native"
+        },
+        "format": {
+          "type": "string",
+          "enum": [
+            "json",
+            "yaml",
+            "text"
+          ]
+        },
+        "value": {
+          "type": [
+            "object",
+            "array",
+            "string"
+          ]
+        }
+      },
+      "if": {
+        "properties": {
+          "format": {
+            "type": "string",
+            "const": "json"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "value": {
+            "type": [
+              "object",
+              "array"
+            ]
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "SqlInput": {
+      "title": "SqlInput",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "query"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "sql"
+        },
+        "query": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
         },
         "onEmpty": {
           "type": "string",
@@ -115,12 +206,9 @@
             "evaluate",
             "no_data"
           ],
-          "description": "Only with sql. Defaults to evaluate; no_data reports NO_DATA when checked_rows is zero after result validation."
+          "default": "evaluate"
         }
-      },
-      "if": { "required": ["expression"] },
-      "then": { "not": { "required": ["function"] } },
-      "else": { "required": ["function"] }
+      }
     }
   }
 }

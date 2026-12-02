@@ -1,4 +1,3 @@
-import copy
 import json
 import unittest
 from pathlib import Path
@@ -8,52 +7,44 @@ from jsonschema import Draft7Validator
 
 class QualitySchemaTests(unittest.TestCase):
     def setUp(self):
-        self.validator = Draft7Validator(json.loads((Path(__file__).parents[1] / 'schema/quality.json').read_text()))
-        self.check = {'id': 'required', 'execution': 'enforcement', 'expression': 'Id IS NOT NULL'}
+        schema = json.loads((Path(__file__).parents[1] / "schema/quality.json").read_text())
+        self.validator = Draft7Validator(schema)
+        self.check = {"id": "required", "execution": "enforcement", "definition": {
+            "type": "sql", "expression": "Id IS NOT NULL", "dialect": "spark",
+        }}
+        self.input = {"type": "sql", "query": "SELECT 1", "onEmpty": "no_data"}
 
-    def test_fixed_contract_and_defaults_allow_row_and_aggregate_checks(self):
-        self.validator.validate({'checks': [self.check], 'maxFailureRatePct': 0})
-        self.validator.validate({'checks': [], 'references': {'allowed': {'entityId': 12}}})
-        self.validator.validate({'checks': [{**self.check, 'execution': 'monitoring', 'severity': 'warning',
-                                           'sql': 'SELECT COUNT(*) AS checked_rows, COUNT(Id) AS measured_value FROM {target}',
-                                           'onEmpty': 'no_data'}]})
+    def test_allowed_definitions_and_field_combinations(self):
+        for rule in [
+            self.check,
+            {**self.check, "severity": "info", "enabled": False, "onViolation": "fail"},
+            {**self.check, "execution": "monitoring", "input": self.input},
+            *[
+                {**self.check, "definition": {"type": "native", "format": format_, "value": value}}
+                for format_, value in (
+                    ("json", {"opaque": [{"nested": [None, False, 2.5]}]}),
+                    ("json", [None, {"x": []}]),
+                    ("yaml", "x: foo\n"),
+                    ("text", "  x  "),
+                )
+            ],
+        ]:
+            with self.subTest(rule=rule):
+                self.validator.validate({"checks": [rule], "maxFailureRatePct": 0})
 
-    def test_unknown_and_old_fields_are_rejected(self):
-        for field in ['definition', 'type', 'parameters']:
-            self.assertTrue(list(self.validator.iter_errors({'checks': [{**self.check, field: {}}]})), field)
-        for field in ['settings', 'referenceDatasets', 'unknown']:
-            self.assertTrue(list(self.validator.iter_errors({'checks': [], field: {}})), field)
-
-    def test_invalid_check_fields_are_rejected(self):
-        for patch in [{'id': 'has space'}, {'execution': 'unknown'}, {'expression': ''}, {'expression': '  \n'},
-                      {'expression': 1}, {'severity': 'warn'}, {'severity': None}, {'description': 1},
-                      {'sql': ''}, {'sql': 'SELECT 1'}, {'onEmpty': 'evaluate'}, {'onEmpty': 'skip'}]:
-            self.assertTrue(list(self.validator.iter_errors({'checks': [{**self.check, **patch}]})), patch)
-        for name in ['id', 'execution', 'expression']:
-            value = copy.deepcopy(self.check); value.pop(name)
-            self.assertTrue(list(self.validator.iter_errors({'checks': [value]})), name)
-
-    def test_query_options_require_monitoring_sql(self):
-        for on_empty in ['evaluate', 'no_data']:
-            value = {**self.check, 'execution': 'monitoring', 'sql': 'SELECT 1', 'onEmpty': on_empty}
-            self.validator.validate({'checks': [value]})
-            value.pop('sql')
-            self.assertTrue(list(self.validator.iter_errors({'checks': [value]})))
-
-    def test_gate_and_reference_contracts_are_closed(self):
-        for value in [-1, 101, True, '5', None]:
-            self.assertTrue(list(self.validator.iter_errors({'checks': [], 'maxFailureRatePct': value})), value)
-        for binding in [{}, {'entityId': -1}, {'entityId': True}, {'entityId': '12'}, {'entityId': 1, 'table': 'x'}]:
-            self.assertTrue(list(self.validator.iter_errors({'checks': [], 'references': {'ref': binding}})), binding)
-        self.assertTrue(list(self.validator.iter_errors({'checks': [], 'references': {'bad alias': {'entityId': 1}}})))
-
-    def test_native_definitions_are_opaque_and_exclusive(self):
-        native = {'id': 'native', 'execution': 'enforcement', 'function': 'future_dqx_function'}
-        for arguments in [{}, {'column': 'Id', 'nested': [None, True, 0, 1.25, 'text', {'values': []}]}]:
-            self.validator.validate({'checks': [{**native, 'arguments': arguments}]})
-        self.validator.validate({'checks': [native]})
-        self.validator.validate({'checks': [{**native, 'execution': 'monitoring', 'sql': 'SELECT 1', 'onEmpty': 'no_data'}]})
-        for patch in [{'expression': 'Id > 0'}, {'function': ''}, {'function': '  '},
-                      {'function': None}, {'function': 1}, {'arguments': []}, {'arguments': None}]:
-            self.assertTrue(list(self.validator.iter_errors({'checks': [{**native, **patch}]})), patch)
-        self.assertTrue(list(self.validator.iter_errors({'checks': [{**self.check, 'arguments': {}}]})))
+    def test_invalid_shapes_are_rejected(self):
+        for patch in [
+            {"id": "has space"}, {"execution": "unknown"}, {"enabled": "true"}, {"severity": None},
+            {"definition": None}, {"definition": {"type": "sql", "expression": "  "}},
+            {"definition": {"type": "sql", "expression": "TRUE", "value": {}}},
+            {"definition": {"type": "native", "format": "json", "value": "[]"}},
+            {"definition": {"type": "native", "format": "yaml", "value": []}},
+            {"definition": {"type": "native", "format": "text", "value": None}},
+            {"input": self.input}, {"execution": "monitoring", "onViolation": "keep"},
+            {"onViolation": "skip"}, {"expression": "TRUE"},
+        ]:
+            with self.subTest(patch=patch):
+                self.assertFalse(self.validator.is_valid({"checks": [{**self.check, **patch}]}))
+        for value in [-1, 101, True, "5", None]:
+            self.assertFalse(self.validator.is_valid({"checks": [], "maxFailureRatePct": value}))
+        self.assertFalse(self.validator.is_valid({"checks": [], "references": {}}))

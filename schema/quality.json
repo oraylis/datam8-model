@@ -151,7 +151,6 @@
         "value": {
           "type": [
             "object",
-            "array",
             "string"
           ]
         }
@@ -167,10 +166,7 @@
       "then": {
         "properties": {
           "value": {
-            "type": [
-              "object",
-              "array"
-            ]
+            "type": "object"
           }
         }
       },

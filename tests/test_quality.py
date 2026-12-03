@@ -23,7 +23,7 @@ class QualitySchemaTests(unittest.TestCase):
                 {**self.check, "definition": {"type": "native", "format": format_, "value": value}}
                 for format_, value in (
                     ("json", {"opaque": [{"nested": [None, False, 2.5]}]}),
-                    ("json", [None, {"x": []}]),
+                    ("json", {}),
                     ("yaml", "x: foo\n"),
                     ("text", "  x  "),
                 )
@@ -38,6 +38,8 @@ class QualitySchemaTests(unittest.TestCase):
             {"definition": None}, {"definition": {"type": "sql", "expression": "  "}},
             {"definition": {"type": "sql", "expression": "TRUE", "value": {}}},
             {"definition": {"type": "native", "format": "json", "value": "[]"}},
+            {"definition": {"type": "native", "format": "json", "value": []}},
+            {"definition": {"type": "native", "format": "json", "value": [{"opaque": {}}]}},
             {"definition": {"type": "native", "format": "yaml", "value": []}},
             {"definition": {"type": "native", "format": "text", "value": None}},
             {"input": self.input}, {"execution": "monitoring", "onViolation": "keep"},

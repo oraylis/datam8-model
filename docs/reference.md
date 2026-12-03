@@ -88,7 +88,8 @@ within the entity. A check requires an execution mode and a definition.
 - SQL definitions contain a nonblank expression and an optional dialect. SQL
   reaches the target unchanged. Express NULL handling in the expression when
   needed, for example `COALESCE(Amount >= 0, FALSE)`.
-- Native definitions store a JSON object or array, or a YAML or text string.
+- Native definitions store a JSON object or a YAML or text string. A JSON
+  object can contain nested objects, arrays and other JSON values.
   The generation target selects the adapter. Core does not interpret the value.
 - Monitoring may use a SQL input query. It must return exactly one row with
   `checked_rows` (a nonnegative BIGINT-compatible integer) and `measured_value`

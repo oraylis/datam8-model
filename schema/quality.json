@@ -180,6 +180,7 @@
     },
     "SqlInput": {
       "title": "SqlInput",
+      "description": "Custom SQL input for a monitoring check. The check uses the query result.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -192,11 +193,13 @@
           "const": "sql"
         },
         "query": {
+          "description": "SQL whose result rows and columns form the input to the check.",
           "type": "string",
           "minLength": 1,
           "pattern": "\\S"
         },
         "onEmpty": {
+          "description": "Behavior when the query returns zero rows.",
           "type": "string",
           "enum": [
             "evaluate",

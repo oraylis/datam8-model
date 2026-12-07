@@ -91,11 +91,11 @@ within the entity. A check requires an execution mode and a definition.
 - Native definitions store a JSON object or a YAML or text string. A JSON
   object can contain nested objects, arrays and other JSON values.
   The generation target selects the adapter. Core does not interpret the value.
-- Monitoring may use a SQL input query. It must return exactly one row with
-  `checked_rows` (a nonnegative BIGINT-compatible integer) and `measured_value`
-  (a finite number or NULL). The default `onEmpty: evaluate` evaluates that row.
-  `no_data` reports NO_DATA for zero checked rows. Row checks on empty data
-  report NO_DATA. Solutions provide table bindings and dependencies.
+- Monitoring may use a custom SQL input query. The check uses the rows and
+  columns returned by the query. Without a query, it checks the target table.
+  The default `onEmpty: evaluate` runs the check even if the query returns no
+  rows. `no_data` skips the check and records NO_DATA for an empty result.
+  Solutions provide table bindings and dependencies.
 - Disabled checks do not run. Enabled defaults to true and severity defaults
   to error. Warning and info do not contribute to the quality gate.
 - Enforcement can keep, drop, quarantine or fail. The default is quarantine
